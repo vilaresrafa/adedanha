@@ -230,19 +230,24 @@ function roomNet(room){
 }
 /* fora do claude.ai: troca de mensagens por um servidor MQTT público (ou BroadcastChannel com ?local) */
 function busNet(open){
- const id=rid(8),me={},seen=new Map();let ch=null,t=0;
+ const id=rid(8),me={},seen=new Map();let ch=null,t=0,k=0;
  const emit=()=>{peers=[{peer:id,me:true,d:{...me}},...[...seen].map(([peer,v])=>({peer,me:false,d:v.d}))];onPeers()};
- const send=()=>ch&&ch.send(JSON.stringify({id,d:me}));
+ /* a mensagem do anfitrião fica guardada no servidor: dá para entrar mesmo com o celular dele em segundo plano */
+ const send=()=>ch&&ch.send(JSON.stringify({id,k:++k,d:me}),!!me.g);
  const got=raw=>{let m;try{m=JSON.parse(raw)}catch{return}if(!m||typeof m.id!=='string'||m.id===id)return;
   if(m.bye){seen.delete(m.id);return emit()}
-  if(!m.d||typeof m.d!=='object')return;const isNew=!seen.has(m.id);if(isNew&&seen.size>40)return;seen.set(m.id,{d:m.d,t:Date.now()});if(isNew)setTimeout(send,80);emit()};
+  if(!m.d||typeof m.d!=='object')return;const old=seen.get(m.id),isNew=!old;if(old&&!(m.k>old.k)||isNew&&seen.size>40)return;if(m.d.g&&Math.abs(Date.now()-m.d.g.now)>12e5)return;seen.set(m.id,{d:m.d,k:m.k,t:Date.now()});if(isNew)setTimeout(send,80);emit()};
  setInterval(()=>{if(!ch)return;send();let x=0;for(const[k,v]of seen)if(Date.now()-v.t>12000){seen.delete(k);x=1}if(x)emit()},2500);
  addEventListener('pagehide',()=>ch&&ch.send(JSON.stringify({id,bye:1})));
- return{kind:'web',set(p){for(const k in p)p[k]===null?delete me[k]:me[k]=p[k];clearTimeout(t);t=setTimeout(send,40);queueMicrotask(emit);return Promise.resolve()},
-  enter(code){if(ch)ch.close();seen.clear();ch=open(code,got,send)},leave(){if(ch){ch.send(JSON.stringify({id,bye:1}));ch.close();ch=null}seen.clear()}};
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ch){ch.wake?.();send()}});
+ return{kind:'web',ok:()=>!ch||ch.ok(),set(p){for(const k in p)p[k]===null?delete me[k]:me[k]=p[k];clearTimeout(t);t=setTimeout(send,40);queueMicrotask(emit);return Promise.resolve()},
+  enter(code){if(ch)ch.close();seen.clear();ch=open(code,got,send)},leave(wasHost){if(ch){if(wasHost)ch.send('',true);ch.send(JSON.stringify({id,bye:1}));ch.close();ch=null}seen.clear()}};
 }
-const localBus=(code,got)=>{const b=new BroadcastChannel('ade-'+code);b.onmessage=e=>got(e.data);return{send:m=>b.postMessage(m),close:()=>setTimeout(()=>b.close(),50)}};
-const mqttBus=(code,got,ready)=>{const T='adedanha-caderno-v1/'+code,c=mqtt.connect('wss://broker.emqx.io:8084/mqtt',{reconnectPeriod:2000});c.on('connect',()=>{c.subscribe(T);ready()});c.on('message',(_,m)=>got(m.toString()));return{send:m=>c.connected&&c.publish(T,m),close:()=>c.end()}};
+const localBus=(code,got)=>{const b=new BroadcastChannel('ade-'+code);b.onmessage=e=>got(e.data);return{ok:()=>true,send:m=>m&&b.postMessage(m),close:()=>setTimeout(()=>b.close(),50)}};
+/* dois servidores ao mesmo tempo: basta um funcionar para os dois lados */
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const mqttBus=(code,got,ready)=>{const T='adedanha-caderno-v1/'+code,cs=BROKERS.map(u=>{const c=mqtt.connect(u,{reconnectPeriod:1500,connectTimeout:8000,keepalive:15});c.on('connect',()=>{c.subscribe(T);ready()});c.on('message',(_,m)=>got(m.toString()));c.on('error',()=>{});return c});
+ return{ok:()=>cs.some(c=>c.connected),send:(m,retain=false)=>cs.forEach(c=>c.connected&&c.publish(T,m,{retain})),wake:()=>cs.forEach(c=>c.connected||c.reconnect()),close:()=>cs.forEach(c=>c.end())}};
 async function connect(){
  if(window.claude?.use){const r=await claude.use('room').catch(()=>null);if(r)net=roomNet(r);else netErr='perm'}
  else if(/[?&]local/.test(location.search))net=busNet(localBus);
@@ -291,7 +296,7 @@ function enter(c,create){
  if(create){host=true;my={r:0,v:[]};net.set({ans:null});G={e:1,q:1,now:Date.now(),ph:'lobby',end:0,r:0,L:'',used:'',cats:PACKS['Clássica'].slice(),rounds:3,secs:90,hard:0,ro:[[me.id,me.n,me.a,0]],ci:0,res:{},rp:{},by:'',o:me.id};pub()}
  render();
 }
-function leave(msg){const wasHost=host;host=false;code='';G=null;store.set('sala',null);if(net){net.set({code:null,g:null,ans:null,v:null,stop:null,f:null,sug:null});net.leave()}try{history.replaceState(null,'','#')}catch{}key='';home();if(msg)toast(msg)}
+function leave(msg){const wasHost=host;host=false;code='';G=null;store.set('sala',null);if(net){net.set({code:null,g:null,ans:null,v:null,stop:null,f:null,sug:null});net.leave(wasHost)}try{history.replaceState(null,'','#')}catch{}key='';home();if(msg)toast(msg)}
 
 /* ---------- quem comanda a sala ---------- */
 function go(ph,ms){G.ph=ph;G.end=Date.now()+ms;G.q++;pub()}
@@ -330,11 +335,11 @@ function hostTick(){
 setInterval(()=>{
  const t=Date.now(),gap=t-lastTick;lastTick=t;if(!code||!net)return;
  if(host){hostTick();if(t-G.now>1500)pub()}
- else if(!G){const sv=store.get('g');if(sv?.code===code&&t-joinT>2500){G=sv.G;lastHb=0;take()}else if(t-joinT>9000)leave('Sala não encontrada. Confere o código?')}
+ else if(!G){const sv=store.get('g');if(sv?.code===code&&t-joinT>2500){G=sv.G;lastHb=0;take()}else{const m=$('#find');if(m&&t-joinT>6000)m.textContent=net.ok&&!net.ok()?'Sem conexão com o servidor. Tente trocar do Wi-Fi para o 4G, ou o contrário.':'Ainda procurando. Peça a quem criou a sala para abrir a página do jogo.';if(t-joinT>45000)leave('Não achei a sala '+code+'. Confira se todos usam o mesmo link do jogo')}}
  else{if(gap>2500)lastHb=t;
   /* o anfitrião sumiu: o próximo da lista assume */
   const cand=G.ro.map(r=>r[0]).filter(id=>here.has(id)&&id!==G.o),k=cand.indexOf(me.id);
-  if(G.o===me.id?t-lastHb>2500:k>=0&&t-lastHb>(here.has(G.o)?9000:5000)+k*4000)take()}
+  if(G.o===me.id?t-lastHb>2500:k>=0&&t-lastHb>(G.ph==='lobby'?60000:here.has(G.o)?9000:5000)+k*4000)take()}
  clock();
 },250);
 function take(){const back=G.o===me.id;G=structuredClone(G);G.end-=off;off=0;G.e++;G.o=me.id;host=true;G.q++;for(const[id,p]of people)sugSeen[id]=p.sug?.n;pub();render();if(!back)toast('Agora você comanda a sala')}
@@ -349,13 +354,13 @@ function home(){
  show('home',`<div class="home"><section class="logo"><h1 aria-label="Adedanha">${[...'ADEDANHA'].map(l=>`<span aria-hidden="true">${l}</span>`).join('')}</h1><p>Uma letra, várias categorias e seus amigos julgando tudo o que você escrever.</p><div class="crew">${[0,2,4,5,8,10].map(av).join('')}</div></section>
  <section class="sheet"><div class="who"><button class="pick" id="pick" aria-label="Trocar avatar"><span id="myav">${av(me.a)}</span><i>${I.swap}</i></button><label for="name">Seu apelido<input class="field" id="name" maxlength="14" autocomplete="off" placeholder="Como te chamam?" value="${esc(me.n)}"></label></div>
  ${h?`<button class="btn full" id="btn-join">Entrar na sala ${h[1].toUpperCase()}</button><input type="hidden" id="join-code" value="${h[1].toUpperCase()}"><div class="or">ou</div><button class="btn white full" id="btn-create">Criar outra sala</button>`
- :`<button class="btn full" id="btn-create">Criar sala</button><div class="or">ou entre em uma</div><div class="row"><input class="field" id="join-code" maxlength="4" autocomplete="off" autocapitalize="characters" placeholder="Código" aria-label="Código da sala"><button class="btn white" id="btn-join">Entrar</button></div>`}
+ :`<button class="btn full" id="btn-create">Criar sala</button><div class="or">ou entre em uma</div><div class="row"><input class="field" id="join-code" autocomplete="off" autocapitalize="characters" placeholder="Código" aria-label="Código da sala"><button class="btn white" id="btn-join">Entrar</button></div>`}
  <div id="rooms"></div><div id="nets"></div></section></div>`);
  $('#pick').onclick=()=>{me.a=(me.a+1)%AVATARS.length;keep.set('av',me.a);$('#myav').innerHTML=av(me.a);beep(500+me.a*40)};
  $('#name').oninput=e=>{me.n=clip(e.target.value,14);keep.set('nome',me.n)};
  const ok=()=>{if(!net){toast(netErr?'Sem conexão com a sala':'Conectando, só um segundo');return 0}if(!me.n){toast('Escreve seu apelido primeiro');$('#name').focus();return 0}return 1};
  $('#btn-create').onclick=()=>ok()&&enter(rid(4),true);
- const j=()=>{const c=$('#join-code').value.toUpperCase().replace(/[^A-Z]/g,'');if(c.length!==4)return toast('O código tem 4 letras');ok()&&enter(c)};
+ const j=()=>{const v=$('#join-code').value.toUpperCase(),c=(v.match(/SALA-([A-Z]{4})/)||[0,v.replace(/[^A-Z]/g,'')])[1];if(c.length!==4)return toast('O código tem 4 letras');ok()&&enter(c)};
  $('#btn-join').onclick=j;$('#join-code').onkeydown=e=>e.key==='Enter'&&j();
  homeNet();openRooms();
 }
@@ -368,7 +373,7 @@ function openRooms(){const box=$('#rooms');if(!box)return;const m=new Map();
 
 function render(){
  if(!code)return;
- if(!G){if(key!=='load'){key='load';show('home',top(`<b>Sala ${esc(code)}</b>`,false)+'<div class="draw"><h2>Entrando na sala…</h2></div>')}return}
+ if(!G){if(key!=='load'){key='load';show('home',top(`<b>Sala ${esc(code)}</b>`,false)+'<div class="draw"><h2>Entrando na sala…</h2><p id="find" style="max-width:340px;min-height:72px;font-size:18px"></p></div>')}return}
  const k=[G.ph,G.r,G.ph==='vote'||G.ph==='reveal'?G.ci:'',['lobby','round','final'].includes(G.ph)&&host].join();
  if(k!==key){const prev=key;key=k;window.scrollTo(0,0);({lobby,draw,write,collect,vote:voteView,reveal,round,final})[G.ph]?.(prev)}
  patch();clock();
@@ -401,9 +406,9 @@ function lobby(){
  lob='';
 }
 let lob='';
-function pLobby(){if(!$('#pls'))return;const s=JSON.stringify([G.cats,G.ro,G.rounds,G.secs,G.hard,G.o]);if(s===lob)return;lob=s;const n=G.ro.length;
+function pLobby(){if(!$('#pls'))return;const s=JSON.stringify([G.cats,G.ro,G.rounds,G.secs,G.hard,G.o]);if(s===lob)return;lob=s;const ro=G.ro.some(r=>r[0]===me.id)||G.ro.length>=MAX?G.ro:[...G.ro,[me.id,me.n,me.a,0]],n=ro.length;
  $('#pl-h').textContent=n===1?'Só você por enquanto':n+' jogadores';
- $('#pls').innerHTML=G.ro.map(r=>`<div class="player">${av(r[2])}<span class="nm">${esc(r[1])}</span><small>${r[0]===G.o?'anfitrião':r[0]===me.id?'você':''}</small></div>`).join('');
+ $('#pls').innerHTML=ro.map(r=>`<div class="player">${av(r[2])}<span class="nm">${esc(r[1])}</span><small>${r[0]===G.o?'anfitrião':r[0]===me.id?'você':''}</small></div>`).join('');
  $('#ct-h').textContent=G.cats.length+(G.cats.length===1?' categoria':' categorias');
  $('#chips').innerHTML=G.cats.map((c,i)=>`<span class="cat-chip">${esc(c)}${host?`<button class="cat-x" data-i="${i}" aria-label="Tirar ${esc(c)}">${I.x}</button>`:''}</span>`).join('');
  $('#cfg-rounds').value=G.rounds;$('#cfg-time').value=G.secs;$('#cfg-hard').value=G.hard;
