@@ -39,7 +39,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .top .sp{flex:1}
 .ico{width:46px;height:46px;border-radius:14px;background:var(--deep);color:#fff;display:grid;place-items:center;flex:none}
 .ico svg{width:24px;height:24px}
-.clock{font:400 24px/1 "Titan One",Nunito,sans-serif;background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:14px;padding:9px 12px;min-width:74px;text-align:center;font-variant-numeric:tabular-nums}
+.clock{flex:none;font:400 24px/1 "Titan One",Nunito,sans-serif;background:#fff;color:var(--ink);border:3px solid var(--ink);border-radius:14px;padding:9px 12px;min-width:74px;text-align:center;font-variant-numeric:tabular-nums}
 .clock.hot{background:var(--red);color:#fff}
 .bar{height:12px;border-radius:9px;background:var(--deep);overflow:hidden;margin-bottom:16px}
 .bar i{display:block;height:100%;width:100%;background:var(--sun);border-radius:9px;transform-origin:left}
@@ -89,6 +89,8 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .cat-x{width:42px;height:42px;display:grid;place-items:center;color:var(--mute)}.cat-x svg{width:16px;height:16px}
 .packs{display:flex;gap:8px;overflow-x:auto;margin:14px -20px 0;padding:0 20px 6px}
 .packs button{flex:none;min-height:44px;padding:0 14px;border-radius:13px;background:var(--blue);color:#fff;font-weight:800}
+.ideas{margin-top:12px}.ideas summary{cursor:pointer;font-weight:900;min-height:44px;display:flex;align-items:center;gap:8px;color:var(--deep)}.ideas summary::before{content:"+";font-size:24px}.ideas[open] summary::before{content:"–"}
+.ideas .packs{flex-wrap:wrap;max-height:330px;overflow-y:auto;margin-top:4px}.ideas .packs button{background:var(--soft);color:var(--ink)}.ideas .packs button[aria-pressed=true]{background:var(--mint)}
 .cfg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .cfg label{font-size:15px;font-weight:800}
 .cfg select{margin-top:4px;padding:8px 12px}.cfg select:disabled{background:var(--soft);opacity:1;color:var(--ink)}
@@ -188,13 +190,29 @@ button{cursor:pointer;border:0;background:none;padding:0}
 {
 const SHARE_URL='https://claude.ai/artifact/Gy8wXryUMKqL39yEs3iD4w';/* link público desta página; vazio = usa o endereço atual */
 const MAX=12,DRAW=3800,COLLECT=4000,REVEAL=6000,VOTE=40000,ROUND=25000;
-const PACKS={
- 'Clássica':['Nome','Animal','Fruta','Cor','Objeto','Cidade ou país','Comida','Profissão'],
- 'Zoeira':['Desculpa para não ir','Coisa que se fala no elevador','Apelido de ex','Motivo de briga de casal','Nome de grupo de WhatsApp','Coisa que tem na bolsa da vó'],
- 'Cultura pop':['Filme ou série','Cantor ou banda','Personagem','Jogo','Marca','Famoso'],
- 'Brasil':['Comida de boteco','Cidade brasileira','Gíria','Time de futebol','Música brasileira','Coisa de praia'],
- 'Difícil':['Parte do corpo','Verbo','Coisa que voa','Instrumento','Algo gelado','Palavra em inglês','Coisa de hospital']
-};
+/* temas malucos: a cada partida o jogo recomenda PICK deles (máximo de 30 letras cada) */
+const PICK=10,THEMES=[
+ 'Desculpa para chegar atrasado','Coisa que se faz escondido','Motivo para ser demitido','Pior presente de amigo secreto','Fala ruim no primeiro encontro',
+ 'Coisa que se grita no banho','Frase de mãe','Coisa da gaveta da bagunça','Fala do tio no churrasco','Coisa que some da geladeira',
+ 'Coisa que se compra no camelô','Nome de barraca de praia','Nome de pet ridículo','Nome de dupla sertaneja','Nome de bar duvidoso',
+ 'Nome de novela mexicana','Nome de banda de garagem','Nome de golpe de luta','Superpoder inútil','Coisa para o apocalipse zumbi',
+ 'Sabor de sorvete proibido','Motivo para chamar a polícia','Coisa que um ET estranharia','Coisa que não cabe no bolso','Cantada ruim',
+ 'Motivo para dar block','Apelido de casal brega','Mentira de perfil de namoro','Desculpa para terminar','Presente que acaba namoro',
+ 'Desculpa para faltar','Frase de chefe chato','Coisa que se faz na reunião','Desculpa para não ter estudado','Profissão que não existe',
+ 'Assunto de e-mail suspeito','Nome de Wi-Fi','Senha péssima','Áudio que ninguém quer ouvir','Pesquisa vergonhosa no Google',
+ 'Título de fofoca','Nome de canal ruim','Coisa que não vai na pizza','Recheio de pastel estranho','Comida que dá arrependimento',
+ 'O que a vó faz você repetir','Coisa vencida na geladeira','Coisa que se perde no Uber','Pior lugar para soltar um pum','Coisa que se leva para a praia',
+ 'O que dizer no elevador parado','Pior hora para dar risada','Coisa que assusta de madrugada','Nome de vilão fracassado','Nome de vidente',
+ 'Super-herói brasileiro','Fantasia de Carnaval ruim','Nome de time de várzea','Apelido de infância','Desculpa para não ir',
+ 'Apelido de ex','Motivo de briga de casal','Nome de grupo de WhatsApp','Coisa na bolsa da vó','Coisa que o cachorro pensa',
+ 'Coisa que o gato derruba','Motivo para chorar no banheiro','Mentira que todo mundo conta','Promessa de Ano-Novo furada','Pior tatuagem possível',
+ 'Coisa para gritar no karaokê','Lugar ruim para dormir','Coisa que não se empresta','Coisa que se finge entender','Pior brinde de festa infantil',
+ 'Tema de festa esquisito','Nome de remédio inventado','Nome de cachaça','Nome de igreja inventada','Nome de planeta inventado',
+ 'Esporte olímpico inventado','Coisa que irrita no vizinho','Barulho suspeito','Coisa achada no sofá','Produto inútil de propaganda',
+ 'Placa que deveria existir','Lei que deveria existir','Motivo para fugir da festa','Coisa que se faz bêbado','Coisa que se esconde da visita',
+ 'Animal que seria péssimo chefe','O que não pôr no micro-ondas','Pior nome para um filho','Medo ridículo','Talento inútil',
+ 'Coisa que ninguém lava','Frase de para-choque','Pior música para casamento','Coisa que estraga o churrasco','Último pedido antes de morrer'
+];
 const I={
  star:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="m12 2 3 6.6 7.2.8-5.4 4.8 1.5 7.1L12 17.7l-6.3 3.6 1.5-7.1L1.800 9.400 9 8.600z"/></svg>',
  x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M5 5l14 14M19 5 5 19"/></svg>',
@@ -257,7 +275,7 @@ async function connect(){
 }
 
 /* ---------- estado ---------- */
-let me={id:store.get('id')||rid(5),n:keep.get('nome')||'',a:keep.get('av')??(Math.random()*12|0)};store.set('id',me.id);
+let me={id:store.get('id')||rid(5),n:keep.get('nome')||'',a:keep.get('av')??(Math.random()*12|0)};store.set('id',me.id);keep.set('av',me.a);
 let code='',G=null,host=false,off=0,lastHb=0,joinT=0,sugN=0,key='',lastTick=Date.now(),clash=0;
 const people=new Map();/* id -> última versão vista de cada jogador */
 let here=new Set();const sugSeen={};
@@ -293,16 +311,23 @@ function enter(c,create){
  people.clear();G=null;host=false;off=0;key='';clash=0;my=store.get('ans');if(!my||my.c!==c)my={r:0,v:[]};
  net.enter(c);
  net.set({id:me.id,code:c,n:me.n,a:me.a,ans:my.sent?{r:my.r,v:my.v}:null,v:null,stop:null,f:null,sug:null,g:null});
- if(create){host=true;my={r:0,v:[]};net.set({ans:null});G={e:1,q:1,now:Date.now(),ph:'lobby',end:0,r:0,L:'',used:'',cats:PACKS['Clássica'].slice(),rounds:3,secs:90,hard:0,ro:[[me.id,me.n,me.a,0]],ci:0,res:{},rp:{},by:'',o:me.id};pub()}
+ if(create){host=true;my={r:0,v:[]};net.set({ans:null});G={e:1,q:1,now:Date.now(),ph:'lobby',end:0,r:0,L:'',used:'',cats:pickThemes([]),rounds:3,secs:180,hard:0,ro:[[me.id,me.n,me.a,0]],ci:0,res:{},rp:{},by:'',o:me.id};pub()}
  render();
 }
 function leave(msg){const wasHost=host;host=false;code='';G=null;store.set('sala',null);if(net){net.set({code:null,g:null,ans:null,v:null,stop:null,f:null,sug:null});net.leave(wasHost)}try{history.replaceState(null,'','#')}catch{}key='';home();if(msg)toast(msg)}
 
 /* ---------- quem comanda a sala ---------- */
 function go(ph,ms){G.ph=ph;G.end=Date.now()+ms;G.q++;pub()}
-function roster(){let ch=0;for(const id of here){const p=id===me.id?me:people.get(id);if(!p)continue;const r=G.ro.find(x=>x[0]===id);if(!r){if(G.ro.length<MAX){const used=new Set(G.ro.map(x=>x[2]));let a=p.a%AVATARS.length;while(used.has(a)&&used.size<AVATARS.length)a=(a+1)%AVATARS.length;G.ro.push([id,p.n,a,0]);ch=1}}else if(r[1]!==p.n){r[1]=p.n;ch=1}}
+function roster(){let ch=0;for(const id of here){const p=id===me.id?me:people.get(id);if(!p)continue;const r=G.ro.find(x=>x[0]===id);if(!r){if(G.ro.length<MAX){G.ro.push([id,p.n,p.a,0]);ch=1}}else if(r[1]!==p.n||r[2]!==p.a){r[1]=p.n;r[2]=p.a;ch=1}}
  if(G.ph==='lobby'){const n=G.ro.filter(r=>here.has(r[0]));if(n.length!==G.ro.length){G.ro=n;ch=1}}
  return ch}
+/* recomenda temas ainda não vistos neste aparelho e mantém as categorias inventadas pela turma */
+function pickThemes(cur){
+ const own=cur.filter(c=>!THEMES.includes(c)),n=Math.max(0,PICK-own.length);let seen=keep.get('temas');if(!Array.isArray(seen))seen=[];
+ const mix=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+ let pool=mix(THEMES.filter(t=>!seen.includes(t)&&!cur.includes(t)));
+ if(pool.length<n){seen=[];pool=pool.concat(mix(THEMES.filter(t=>!pool.includes(t)&&!cur.includes(t))))}
+ const got=pool.slice(0,n);keep.set('temas',seen.concat(got));return own.concat(got)}
 function addCat(t){t=clip(t,30);if(!t||G.cats.length>=12||G.cats.some(c=>norm(c)===norm(t)))return 0;G.cats.push(t);return 1}
 function newRound(){
  const all=G.hard?'ABCDEFGHIJKLMNOPQRSTUVWXYZ':'ABCDEFGHIJLMNOPRSTUV';let pool=[...all].filter(l=>!G.used.includes(l));if(!pool.length){G.used='';pool=[...all]}
@@ -391,16 +416,18 @@ function lobby(){
  show('lobby',top('<b>Sala de espera</b>',false)+`<div class="lobby"><div style="display:grid;gap:18px"><section class="sheet invite"><p>Código da sala</p><div id="lobby-code">${esc(code)}</div><button class="btn white full" id="b-copy">Copiar link do convite</button>${net.kind==='claude'?'<p style="font-size:14px;margin-top:12px">Cada amigo precisa de uma conta do Claude e do seu convite em Compartilhar.</p>':''}</section>
  <section class="sheet"><h2 id="pl-h"></h2><div class="players" id="pls"></div></section></div>
  <div style="display:grid;gap:18px"><section class="sheet"><h2 id="ct-h"></h2><div class="chips" id="chips"></div><div class="row"><input class="field" id="cat-input" maxlength="30" autocomplete="off" placeholder="Inventar categoria" aria-label="Nova categoria"><button class="btn white" id="btn-add-cat">Pôr</button></div>
- ${host?`<div class="packs">${Object.keys(PACKS).map(p=>`<button data-p="${p}">${p}</button>`).join('')}</div>`:''}</section>
- <section class="sheet"><h2>Partida</h2><div class="cfg"><label>Rodadas<select class="field" id="cfg-rounds">${[1,2,3,5,8,10].map(n=>`<option>${n}</option>`).join('')}</select></label><label>Tempo<select class="field" id="cfg-time">${[[45,'45 s'],[60,'1 min'],[90,'1 min 30'],[120,'2 min'],[180,'3 min']].map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label><label style="grid-column:1/-1">Letras<select class="field" id="cfg-hard"><option value="0">Sem K, Q, W, X, Y e Z</option><option value="1">Alfabeto inteiro</option></select></label></div>
+ ${host?`<div class="packs"><button id="btn-mix">Sortear outras categorias</button></div>`:''}<details class="ideas"><summary>Ver as ${THEMES.length} categorias</summary><div class="packs" id="ideas">${THEMES.map(t=>`<button data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></details></section>
+ <section class="sheet"><h2>Partida</h2><div class="cfg"><label>Rodadas<select class="field" id="cfg-rounds">${[1,2,3,5,8,10].map(n=>`<option>${n}</option>`).join('')}</select></label><label>Tempo<select class="field" id="cfg-time">${[[30,'30 s'],[45,'45 s'],[60,'1 min'],[90,'1 min 30'],[120,'2 min'],[150,'2 min 30'],[180,'3 min'],[240,'4 min'],[300,'5 min'],[420,'7 min'],[600,'10 min']].map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select></label><label style="grid-column:1/-1">Letras<select class="field" id="cfg-hard"><option value="0">Sem K, Q, W, X, Y e Z</option><option value="1">Alfabeto inteiro</option></select></label></div>
  <p class="note">Resposta única vale 10, repetida vale 5, e cada voto de melhor resposta soma 3.</p></section></div></div>
  <div class="stick">${host?'<button class="btn full" id="btn-start"></button>':'<div class="wait" id="w"></div>'}</div>`);
  $('#b-copy').onclick=async()=>{const u=inviteLink();try{await navigator.clipboard.writeText(u);toast('Link copiado. Manda pros amigos!')}catch{toast('Passe o código '+code)}};
- const add=()=>{const i=$('#cat-input'),t=clip(i.value,30);if(!t)return;if(G.cats.length>=12)return toast('O máximo são 12 categorias');if(G.cats.some(c=>norm(c)===norm(t)))return toast('Essa categoria já está na lista');if(host){addCat(t);G.q++;pub();pLobby()}else net.set({sug:{n:Date.now()+':'+ ++sugN,t}});i.value='';beep(620)};
+ const put=t=>{if(G.cats.length>=12)return toast('O máximo são 12 categorias');if(G.cats.some(c=>norm(c)===norm(t)))return toast('Essa categoria já está na lista');if(host){addCat(t);G.q++;pub();pLobby()}else net.set({sug:{n:Date.now()+':'+ ++sugN,t}});beep(620);return 1};
+ const add=()=>{const i=$('#cat-input'),t=clip(i.value,30);if(t&&put(t)===1)i.value=''};
+ $('#ideas').onclick=e=>{const t=e.target.closest('button')?.dataset.t;if(!t)return;const i=G.cats.indexOf(t);if(i<0)put(t);else if(host){G.cats.splice(i,1);up()}else toast('Só o anfitrião tira categorias')};
  $('#btn-add-cat').onclick=add;$('#cat-input').onkeydown=e=>{if(e.key==='Enter')add()};
  const up=()=>{G.q++;pub();pLobby()};
  for(const[id,f]of[['rounds','rounds'],['time','secs'],['hard','hard']]){const s=$('#cfg-'+id);s.disabled=!host;s.onchange=()=>{G[f]=+s.value;up()}}
- if(host){app.querySelectorAll('.packs button').forEach(b=>b.onclick=()=>{G.cats=PACKS[b.dataset.p].slice();up();beep(520)});
+ if(host){$('#btn-mix').onclick=()=>{G.cats=pickThemes(G.cats);up();beep(520)};
   $('#chips').onclick=e=>{const b=e.target.closest('.cat-x');if(b){G.cats.splice(+b.dataset.i,1);up()}};
   $('#btn-start').onclick=()=>{if($('#btn-start').disabled)return;G.ro.forEach(r=>r[3]=0);G.r=0;G.used='';newRound();render()}}
  lob='';
@@ -411,6 +438,7 @@ function pLobby(){if(!$('#pls'))return;const s=JSON.stringify([G.cats,G.ro,G.rou
  $('#pls').innerHTML=ro.map(r=>`<div class="player">${av(r[2])}<span class="nm">${esc(r[1])}</span><small>${r[0]===G.o?'anfitrião':r[0]===me.id?'você':''}</small></div>`).join('');
  $('#ct-h').textContent=G.cats.length+(G.cats.length===1?' categoria':' categorias');
  $('#chips').innerHTML=G.cats.map((c,i)=>`<span class="cat-chip">${esc(c)}${host?`<button class="cat-x" data-i="${i}" aria-label="Tirar ${esc(c)}">${I.x}</button>`:''}</span>`).join('');
+ for(const b of $('#ideas').children)b.setAttribute('aria-pressed',G.cats.includes(b.dataset.t));
  $('#cfg-rounds').value=G.rounds;$('#cfg-time').value=G.secs;$('#cfg-hard').value=G.hard;
  const b=$('#btn-start');if(b){b.disabled=n<2||!G.cats.length;b.textContent=n<2?'Chame pelo menos 1 amigo':!G.cats.length?'Escolha uma categoria':'Começar partida'}
  const w=$('#w');if(w)w.textContent=nameOf(G.o)[1]+' vai começar a partida'}
@@ -467,7 +495,7 @@ function final(){
  const l=sorted(),w=l.filter(r=>r[3]===l[0][3]),nm=w.map(r=>r[1]);
  show('final',top('<b>Fim de jogo</b>',false)+`<div class="vhead"><h2>${esc(nm.length>1?nm.slice(0,-1).join(', ')+' e '+nm.at(-1)+' empataram!':nm[0]+' ganhou!')}</h2></div><div id="podium"></div><div class="after">${rows(l,3)}${host?'<button class="btn full" id="btn-again">Jogar de novo</button>':`<div class="wait">${esc(nameOf(G.o)[1])} pode começar outra</div>`}</div>`);
  $('#podium').innerHTML=[1,0,2].map(i=>{const r=l[i];if(!r)return'<span></span>';const p=Math.min(3,place(l,r));return`<section class="pod p${p}">${av(r[2])}<span class="nm">${esc(r[1])}</span><div style="animation-delay:${[.6,.3,0][i]}s">${p}º<small>${r[3]|0} pontos</small></div></section>`}).join('');
- const b=$('#btn-again');if(b)b.onclick=()=>{G.r=0;G.used='';G.ro.forEach(r=>r[3]=0);go('lobby',0);render()};
+ const b=$('#btn-again');if(b)b.onclick=()=>{G.r=0;G.used='';G.ro.forEach(r=>r[3]=0);G.cats=pickThemes(G.cats);go('lobby',0);render()};
  tune([523,523,523,698,880,1047],'square');
  if(!matchMedia('(prefers-reduced-motion:reduce)').matches)for(let i=0;i<70;i++){const c=document.createElement('i');c.className='conf';c.style.cssText=`left:${Math.random()*100}vw;background:${['#ffd21f','#ff3b3f','#fff','#17b978','#ff8fc7'][i%5]};--dx:${Math.random()*120-60}px;animation-duration:${2.4+Math.random()*2.6}s;animation-delay:${Math.random()*1.4}s`;c.onanimationend=()=>c.remove();document.body.append(c)}
 }
