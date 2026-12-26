@@ -361,7 +361,7 @@ function home(){
  const ok=()=>{if(!net){toast(netErr?'Sem conexão com a sala':'Conectando, só um segundo');return 0}if(!me.n){toast('Escreve seu apelido primeiro');$('#name').focus();return 0}return 1};
  $('#btn-create').onclick=()=>ok()&&enter(rid(4),true);
  const j=()=>{const v=$('#join-code').value.toUpperCase(),c=(v.match(/SALA-([A-Z]{4})/)||[0,v.replace(/[^A-Z]/g,'')])[1];if(c.length!==4)return toast('O código tem 4 letras');ok()&&enter(c)};
- $('#btn-join').onclick=j;$('#join-code').onkeydown=e=>e.key==='Enter'&&j();
+ $('#btn-join').onclick=j;$('#join-code').onkeydown=e=>{if(e.key==='Enter')j()};
  homeNet();openRooms();
 }
 function homeNet(){const n=$('#nets');if(!n)return;n.innerHTML=net?'':netErr==='perm'?'<p class="warn">Para jogar online, abra este link com sua conta do Claude conectada e peça a quem criou o jogo para te convidar em Compartilhar.</p>':netErr?'<p class="warn">Não consegui conectar. Confira sua internet e recarregue a página.</p>':'<p class="note">Conectando…</p>'}
@@ -397,7 +397,7 @@ function lobby(){
  <div class="stick">${host?'<button class="btn full" id="btn-start"></button>':'<div class="wait" id="w"></div>'}</div>`);
  $('#b-copy').onclick=async()=>{const u=inviteLink();try{await navigator.clipboard.writeText(u);toast('Link copiado. Manda pros amigos!')}catch{toast('Passe o código '+code)}};
  const add=()=>{const i=$('#cat-input'),t=clip(i.value,30);if(!t)return;if(G.cats.length>=12)return toast('O máximo são 12 categorias');if(G.cats.some(c=>norm(c)===norm(t)))return toast('Essa categoria já está na lista');if(host){addCat(t);G.q++;pub();pLobby()}else net.set({sug:{n:Date.now()+':'+ ++sugN,t}});i.value='';beep(620)};
- $('#btn-add-cat').onclick=add;$('#cat-input').onkeydown=e=>e.key==='Enter'&&add();
+ $('#btn-add-cat').onclick=add;$('#cat-input').onkeydown=e=>{if(e.key==='Enter')add()};
  const up=()=>{G.q++;pub();pLobby()};
  for(const[id,f]of[['rounds','rounds'],['time','secs'],['hard','hard']]){const s=$('#cfg-'+id);s.disabled=!host;s.onchange=()=>{G[f]=+s.value;up()}}
  if(host){app.querySelectorAll('.packs button').forEach(b=>b.onclick=()=>{G.cats=PACKS[b.dataset.p].slice();up();beep(520)});
